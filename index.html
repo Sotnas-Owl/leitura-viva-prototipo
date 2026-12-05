@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leitura Viva — Protótipo Interativo de Tecnologia Assistiva</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Fonte Lexend (alta legibilidade para dislexia) e Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lexend:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Lexend', 'Inter', 'Arial', 'sans-serif'],
+            dyslexic: ['Lexend', 'Arial', 'sans-serif'],
+          },
+          colors: {
+            cream: '#F9F8F4',
+            sage: '#E8F5EE',
+            calmBlue: '#2B6CB0',
+            calmTeal: '#2A9D8F',
+            calmGreen: '#38A169',
+            highlightYellow: '#FDE047',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Estilos suaves para conforto sensorial (WCAG 2.2 / DUA) */
+    body {
+      font-family: 'Lexend', 'Inter', sans-serif;
+      background-color: #EEF2F0;
+      color: #1E293B;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Transição suave entre telas sem efeitos piscantes */
+    .screen-panel {
+      display: none;
+      animation: softFade 0.25s ease-out;
+    }
+    .screen-panel.active {
+      display: flex;
+    }
+
+    @keyframes softFade {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Estilo do destaque karaokê de alto contraste */
+    .karaoke-word {
+      transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+      border-radius: 0.65rem;
+      padding: 0.15rem 0.45rem;
+      display: inline-block;
+    }
+    .karaoke-word.is-speaking {
+      background-color: #FDE047;
+      color: #0F172A;
+      box-shadow: 0 2px 0 0 #EAB308;
+      transform: scale(1.06);
+    }
+
+    /* Destaque suave para o pictograma sincronizado */
+    .picto-card {
+      transition: all 0.2s ease;
+    }
+    .picto-card.is-speaking {
+      border-color: #EAB308 !important;
+      background-color: #FEF9C3 !important;
+      transform: translateY(-3px);
+      box-shadow: 0 6px 14px -4px rgba(234, 179, 8, 0.35);
+    }
+
+    /* Ocultar barra de rolagem interna mantendo a rolagem funcional */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Animação calma da linha de leitura do QR Code */
+    @keyframes qrScan {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(130px); }
+    }
+    .qr-laser {
+      animation: qrScan 2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-2 sm:p-6">
+
+  <!-- =====================================================================
+       BARRA SUPERIOR DO APRESENTADOR (Externa ao Smartphone)
+       Permite alternar rapidamente entre as 4 telas durante a defesa acadêmica
+       ===================================================================== -->
+  <header class="w-full max-w-4xl mb-4 bg-white/90 backdrop-blur border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-sm">
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-calmTeal text-white flex items-center justify-center font-bold text-lg shadow-sm shrink-0">
+          LV
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold text-slate-800 leading-tight">
+            Modelagem Interativa — Aplicativo Leitura Viva
+          </h1>
+          <p class="text-xs text-slate-500">
+            Protótipo de Alta Fidelidade • Tecnologia Assistiva (CAA / DUA) • Modo Offline
+          </p>
+        </div>
+      </div>
+
+      <!-- Controles de Navegação Direta para Apresentação -->
+      <nav aria-label="Navegação rápida do protótipo" class="flex flex-wrap items-center gap-1.5">
+        <button onclick="goToScreen(1)" id="nav-btn-1"
+          class="presenter-tab px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-calmTeal text-white shadow-sm">
+          1. Rotina Visual
+        </button>
+        <button onclick="goToScreen(2)" id="nav-btn-2"
+          class="presenter-tab px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-slate-100 text-slate-600 hover:bg-slate-200">
+          2. Capa
+        </button>
+        <button onclick="goToScreen(3)" id="nav-btn-3"
+          class="presenter-tab px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-slate-100 text-slate-600 hover:bg-slate-200">
+          3. Leitura Bimodal
+        </button>
+        <button onclick="goToScreen(4)" id="nav-btn-4"
+          class="presenter-tab px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-slate-100 text-slate-600 hover:bg-slate-200">
+          4. Modo Sensorial
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       CONTAINER PRINCIPAL: MOLDURA DO SMARTPHONE + LEGENDA TÉCNICA LATERAL
+       ===================================================================== -->
+  <main class="w-full max-w-4xl flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6">
+
+    <!-- MOLDURA DO SMARTPHONE -->
+    <section aria-label="Simulador do aplicativo Leitura Viva"
+      class="relative w-full max-w-[390px] h-[760px] sm:h-[780px] bg-slate-900 rounded-[3rem] p-3 shadow-2xl border-4 border-slate-800 flex flex-col shrink-0">
+
+      <!-- Entalhe superior (Notch) decorativo -->
+      <div class="absolute top-3 left-1/2 -translate-x-1/2 w-28 h-5 bg-slate-900 rounded-b-2xl z-30 flex items-center justify-center gap-2">
+        <span class="w-10 h-1 bg-slate-700 rounded-full"></span>
+        <span class="w-2 h-2 bg-slate-700 rounded-full"></span>
+      </div>
+
+      <!-- TELA INTERNA DO APP -->
+      <div class="relative w-full h-full bg-cream rounded-[2.3rem] overflow-hidden flex flex-col">
+
+        <!-- BARRA DE STATUS DO DISPOSITIVO + CABEÇALHO DO APP -->
+        <div class="bg-gradient-to-r from-calmTeal via-emerald-600 to-teal-600 text-white pt-7 pb-3 px-5 rounded-b-[1.8rem] shadow-sm shrink-0 z-20">
+          <div class="flex items-center justify-between">
+            <!-- Botão Voltar (oculto na tela 1) -->
+            <button id="app-back-btn" onclick="goBack()" aria-label="Voltar para a tela anterior"
+              class="w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition invisible">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+              </svg>
+            </button>
+
+            <!-- Logotipo Central -->
+            <div class="text-center">
+              <div class="text-lg font-extrabold tracking-wide leading-none">Leitura Viva</div>
+              <div class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-black/15 text-[10px] font-medium tracking-wide">
+                <!-- Ícone Modo Offline -->
+                <svg class="w-3 h-3 text-emerald-200" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636a9 9 0 010 12.728M5.636 18.364a9 9 0 010-12.728M3 3l18 18"/>
+                </svg>
+                <span>Modo Offline</span>
+              </div>
+            </div>
+
+            <!-- Botão Som Global -->
+            <button id="sound-toggle-btn" onclick="toggleSound()" aria-label="Ativar ou desativar narração por voz"
+              title="Voz ativada"
+              class="w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition">
+              <svg id="sound-on-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H3v6h3l5 4V5z"/>
+              </svg>
+              <svg id="sound-off-icon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Indicador de Progresso das 4 Telas -->
+          <div class="flex items-center justify-center gap-2 mt-3" aria-hidden="true">
+            <span id="dot-1" class="h-1.5 w-7 rounded-full bg-white transition-all"></span>
+            <span id="dot-2" class="h-1.5 w-2.5 rounded-full bg-white/40 transition-all"></span>
+            <span id="dot-3" class="h-1.5 w-2.5 rounded-full bg-white/40 transition-all"></span>
+            <span id="dot-4" class="h-1.5 w-2.5 rounded-full bg-white/40 transition-all"></span>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             TELA 1: ROTINA VISUAL (Preparação e Previsibilidade)
+             =============================================================== -->
+        <div id="screen-1" class="screen-panel active flex-1 flex-col justify-between p-4 overflow-y-auto no-scrollbar">
+          <div>
+            <div class="text-center mb-3">
+              <h2 class="text-xl font-extrabold text-slate-800 tracking-wide">ROTINA VISUAL</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Toque em cada cartão quando concluir o passo</p>
+            </div>
+
+            <!-- Lista dos 4 Cartões Clicáveis -->
+            <div class="space-y-2.5" id="routine-list">
+
+              <!-- Passo 1: Sentar -->
+              <button onclick="toggleRoutineStep(1, 'Passo 1: Sentar. Muito bem!')" id="routine-card-1"
+                class="w-full min-h-[78px] bg-white border-2 border-slate-200 rounded-2xl p-3 flex items-center justify-between gap-3 text-left shadow-sm hover:border-calmTeal transition active:scale-[0.99]">
+                <div class="flex items-center gap-3">
+                  <!-- Pictograma estilo ARASAAC: Sentar -->
+                  <div class="w-14 h-14 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+                    <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none">
+                      <!-- Cadeira -->
+                      <path d="M18 22V50M18 38H38V50M38 38V50" stroke="#92400E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                      <!-- Criança sentada -->
+                      <circle cx="29" cy="17" r="6" fill="#FDBA74" stroke="#1E293B" stroke-width="2.5"/>
+                      <path d="M27 25V35H40V48" stroke="#2563EB" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+                      <path d="M27 28L36 32" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/>
+                    </svg>
+                  </div>
+                  <div>
+                    <span class="text-base font-bold text-slate-800 block">1. Sentar</span>
+                    <span class="text-xs text-slate-500">Acomode-se com calma</span>
+                  </div>
+                </div>
+                <div id="check-box-1" class="w-10 h-10 rounded-xl border-2 border-slate-300 bg-slate-50 flex items-center justify-center shrink-0 transition">
+                  <svg class="w-6 h-6 text-white hidden" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                  </svg>
+                </div>
+              </button>
+
+              <!-- Passo 2: Respirar -->
+              <button onclick="toggleRoutineStep(2, 'Passo 2: Respirar fundo. Ótimo!')" id="routine-card-2"
+                class="w-full min-h-[78px] bg-white border-2 border-slate-200 rounded-2xl p-3 flex items-center justify-between gap-3 text-left shadow-sm hover:border-calmTeal transition active:scale-[0.99]">
+                <div class="flex items-center gap-3">
+                  <!-- Pictograma estilo ARASAAC: Respirar -->
+                  <div class="w-14 h-14 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-center shrink-0">
+                    <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none">
+                      <!-- Perfil do rosto -->
+                      <path d="M16 14C24 14 29 19 29 26L33 32L29 35V41C29 45 25 48 20 48H14" fill="#FDE68A" stroke="#1E293B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                      <circle cx="24" cy="24" r="1.8" fill="#1E293B"/>
+                      <!-- Ondas de ar calmas -->
+                      <path d="M36 33C41 33 44 29 48 29C51 29 53 31 53 33C53 35 51 37 48 37" stroke="#0284C7" stroke-width="3" stroke-linecap="round"/>
+                      <path d="M36 39C40 39 43 43 47 43C50 43 52 41 52 39" stroke="#38BDF8" stroke-width="3" stroke-linecap="round"/>
+                    </svg>
+                  </div>
+                  <div>
+                    <span class="text-base font-bold text-slate-800 block">2. Respirar</span>
+                    <span class="text-xs text-slate-500">Puxe e solte o ar devagar</span>
+                  </div>
+                </div>
+                <div id="check-box-2" class="w-10 h-10 rounded-xl border-2 border-slate-300 bg-slate-50 flex items-center justify-center shrink-0 transition">
+                  <svg class="w-6 h-6 text-white hidden" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                  </svg>
+                </div>
+              </button>
+
+              <!-- Passo 3: Pegar o livro e o kit -->
+              <button onclick="toggleRoutineStep(3, 'Passo 3: Pegar o livro e o kit sensorial.')" id="routine-card-3"
+                class="w-full min-h-[78px] bg-white border-2 border-slate-200 rounded-2xl p-3 flex items-center justify-between gap-3 text-left shadow-sm hover:border-calmTeal transition active:scale-[0.99]">
+                <div class="flex items-center gap-3">
+                  <!-- Pictograma estilo ARASAAC: Livro e Kit -->
+                  <div class="w-14 h-14 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+                    <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none">
+                      <!-- Livro verde -->
+                      <rect x="10" y="16" width="18" height="28" rx="3" fill="#34D399" stroke="#1E293B" stroke-width="2.5"/>
+                      <path d="M14 22H24M14 28H22" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+                      <!-- Caixa do Kit -->
+                      <rect x="33" y="26" width="22" height="18" rx="2.5" fill="#FBBF24" stroke="#1E293B" stroke-width="2.5"/>
+                      <path d="M33 32H55" stroke="#1E293B" stroke-width="2"/>
+                      <circle cx="44" cy="22" r="5" fill="#FB923C" stroke="#1E293B" stroke-width="2"/>
+                    </svg>
+                  </div>
+                  <div>
+                    <span class="text-base font-bold text-slate-800 block">3. Pegar o livro e o kit</span>
+                    <span class="text-xs text-slate-500">Deixe tudo sobre a mesa</span>
+                  </div>
+                </div>
+                <div id="check-box-3" class="w-10 h-10 rounded-xl border-2 border-slate-300 bg-slate-50 flex items-center justify-center shrink-0 transition">
+                  <svg class="w-6 h-6 text-white hidden" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                  </svg>
+                </div>
+              </button>
+
+              <!-- Passo 4: Começar a ler -->
+              <button onclick="toggleRoutineStep(4, 'Passo 4: Tudo pronto para começar a ler!')" id="routine-card-4"
+                class="w-full min-h-[78px] bg-white border-2 border-slate-200 rounded-2xl p-3 flex items-center justify-between gap-3 text-left shadow-sm hover:border-calmTeal transition active:scale-[0.99]">
+                <div class="flex items-center gap-3">
+                  <!-- Pictograma estilo ARASAAC: Livro aberto -->
+                  <div class="w-14 h-14 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center shrink-0">
+                    <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none">
+                      <!-- Livro aberto -->
+                      <path d="M10 24C16 22 25 22 32 26C39 22 48 22 54 24V48C48 46 39 46 32 50C25 46 16 46 10 48V24Z" fill="#FFFFFF" stroke="#1E293B" stroke-width="2.5" stroke-linejoin="round"/>
+                      <path d="M32 26V50" stroke="#1E293B" stroke-width="2.2"/>
+                      <!-- Brilho suave -->
+                      <path d="M32 10L34 15L39 17L34 19L32 24L30 19L25 17L30 15L32 10Z" fill="#FBBF24" stroke="#B45309" stroke-width="1.5"/>
+                    </svg>
+                  </div>
+                  <div>
+                    <span class="text-base font-bold text-slate-800 block">4. Começar a ler</span>
+                    <span class="text-xs text-slate-500">Hora de abrir a história</span>
+                  </div>
+                </div>
+                <div id="check-box-4" class="w-10 h-10 rounded-xl border-2 border-slate-300 bg-slate-50 flex items-center justify-center shrink-0 transition">
+                  <svg class="w-6 h-6 text-white hidden" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                  </svg>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Rodapé da Tela 1 -->
+          <div class="pt-3 mt-2">
+            <div class="flex items-center justify-between text-xs text-slate-500 mb-2 px-1">
+              <span id="routine-counter">0 de 4 passos concluídos</span>
+              <button onclick="resetRoutine()" class="underline hover:text-slate-700">Limpar</button>
+            </div>
+            <button onclick="goToScreen(2)"
+              class="w-full min-h-[54px] bg-calmGreen hover:bg-emerald-700 text-white font-bold text-base rounded-2xl shadow-md flex items-center justify-center gap-2 transition active:scale-[0.98]">
+              <span>AVANÇAR PARA A HISTÓRIA</span>
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             TELA 2: CAPA DO LIVRO (Estante Acessível e Ancoragem)
+             =============================================================== -->
+        <div id="screen-2" class="screen-panel flex-1 flex-col justify-between p-5 overflow-y-auto no-scrollbar">
+          <div class="text-center">
+            <h2 class="text-xl font-extrabold text-slate-800 tracking-wide">CAPA DO LIVRO</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Toque para ouvir o título ou iniciar a leitura</p>
+          </div>
+
+          <!-- Capa Ilustrada do Livro "CADÊ?" -->
+          <div class="flex flex-col items-center my-2">
+            <div class="w-64 h-64 rounded-3xl bg-gradient-to-b from-sky-200 via-sky-100 to-emerald-100 border-4 border-white shadow-lg overflow-hidden relative flex flex-col items-center justify-end p-4">
+              <!-- Ilustração SVG limpa e acolhedora para o livro "Cadê?" -->
+              <svg class="w-full h-full absolute inset-0" viewBox="0 0 260 260" fill="none">
+                <!-- Cortina esquerda suave -->
+                <path d="M0 0H75C68 55 58 100 35 150H0V0Z" fill="#38BDF8" opacity="0.55"/>
+                <path d="M0 0H42C38 55 30 100 18 150H0V0Z" fill="#0284C7" opacity="0.45"/>
+
+                <!-- Balão de interrogação -->
+                <circle cx="192" cy="68" r="34" fill="#FFFFFF" stroke="#1E293B" stroke-width="3"/>
+                <path d="M168 92L156 105L178 98Z" fill="#FFFFFF" stroke="#1E293B" stroke-width="3" stroke-linejoin="round"/>
+                <text x="192" y="83" text-anchor="middle" font-family="Lexend, sans-serif" font-weight="800" font-size="44" fill="#E11D48">?</text>
+
+                <!-- Rosto curioso da criança espiando -->
+                <circle cx="118" cy="112" r="32" fill="#FDBA74" stroke="#1E293B" stroke-width="3"/>
+                <!-- Cabelo -->
+                <path d="M88 102C92 78 144 76 149 102C136 92 102 92 88 102Z" fill="#78350F" stroke="#1E293B" stroke-width="2.5"/>
+                <!-- Olhos e sorriso -->
+                <circle cx="107" cy="110" r="4" fill="#1E293B"/>
+                <circle cx="129" cy="110" r="4" fill="#1E293B"/>
+                <path d="M107 124C112 132 124 132 129 124" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/>
+                <!-- Mãozinhas segurando o arbusto -->
+                <circle cx="88" cy="144" r="10" fill="#FDBA74" stroke="#1E293B" stroke-width="2.5"/>
+                <circle cx="148" cy="144" r="10" fill="#FDBA74" stroke="#1E293B" stroke-width="2.5"/>
+
+                <!-- Arbusto verde fofo na frente -->
+                <path d="M-10 175C10 140 55 138 78 158C98 134 155 132 178 156C205 138 248 145 270 175V265H-10V175Z" fill="#4ADE80" stroke="#166534" stroke-width="3"/>
+                <path d="M-10 198C25 176 75 182 105 196C140 178 195 180 270 198V265H-10V198Z" fill="#22C55E"/>
+
+                <!-- Título do livro -->
+                <text x="130" y="232" text-anchor="middle" font-family="Lexend, sans-serif" font-weight="800" font-size="42" fill="#FEF08A" stroke="#14532D" stroke-width="2.5" letter-spacing="2">CADÊ?</text>
+              </svg>
+            </div>
+
+            <!-- Botão circular de áudio para ouvir o título -->
+            <button onclick="speakText('Livro: Cadê? Vamos descobrir o que está escondido nesta história!')"
+              aria-label="Ouvir título do livro"
+              class="mt-4 w-16 h-16 rounded-full bg-calmTeal hover:bg-teal-700 text-white shadow-lg flex items-center justify-center transition active:scale-95 ring-4 ring-teal-100">
+              <svg class="w-8 h-8 ml-1" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M8 5v14l11-7z"/>
+              </svg>
+            </button>
+            <span class="text-xs font-medium text-slate-500 mt-1.5">Ouvir título</span>
+          </div>
+
+          <!-- Ações da Tela 2: Ler História + QR Code Offline -->
+          <div class="space-y-2.5">
+            <button onclick="goToScreen(3)"
+              class="w-full min-h-[56px] bg-calmBlue hover:bg-blue-700 text-white font-bold text-lg rounded-2xl shadow-md flex items-center justify-center gap-2.5 transition active:scale-[0.98]">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+              </svg>
+              <span>LER HISTÓRIA</span>
+            </button>
+
+            <button onclick="openQrScanner()"
+              class="w-full min-h-[50px] bg-white hover:bg-slate-50 border-2 border-slate-200 text-slate-700 font-semibold text-sm rounded-2xl flex items-center justify-center gap-2.5 transition active:scale-[0.98]">
+              <!-- Ícone QR Code -->
+              <svg class="w-5 h-5 text-calmTeal" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 3h2m4 0h-2m0 0v3m0-3v-3"/>
+              </svg>
+              <span>Ler etiqueta QR Code do livro físico</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             TELA 3: LEITURA BIMODAL COM PICTOGRAMAS (Voz + CAA + Karaokê)
+             =============================================================== -->
+        <div id="screen-3" class="screen-panel flex-1 flex-col justify-between p-4 overflow-y-auto no-scrollbar">
+          <div>
+            <div class="text-center mb-3">
+              <span class="inline-block px-2.5 py-0.5 rounded-full bg-teal-50 text-calmTeal text-[11px] font-bold tracking-wide mb-1">
+                LIVRO: CADÊ? • PÁGINA 1
+              </span>
+              <h2 class="text-lg font-extrabold text-slate-800">LEITURA COM SÍMBOLOS</h2>
+            </div>
+
+            <!-- Barra de Pictogramas (CAA - Estilo ARASAAC) -->
+            <p class="text-[11px] text-slate-500 text-center mb-2">
+              Toque em um símbolo para ouvir a palavra isolada
+            </p>
+            <div class="grid grid-cols-4 gap-2 mb-5">
+              <!-- Pictograma 0: CADÊ -->
+              <button onclick="speakSingleWord(0, 'Cadê')" id="picto-0"
+                class="picto-card bg-white border-2 border-slate-200 rounded-2xl p-2 flex flex-col items-center justify-between min-h-[96px] shadow-sm hover:border-calmBlue">
+                <svg class="w-12 h-12" viewBox="0 0 64 64" fill="none">
+                  <!-- Mão em gesto de pergunta -->
+                  <path d="M12 40C16 32 24 30 30 33L42 26C44 25 47 27 45 30L35 39L43 38C46 38 46 42 43 43L28 48C22 50 15 48 12 40Z" fill="#FDBA74" stroke="#1E293B" stroke-width="2.2" stroke-linejoin="round"/>
+                  <text x="48" y="25" text-anchor="middle" font-family="Lexend, sans-serif" font-weight="800" font-size="22" fill="#2563EB">?</text>
+                </svg>
+                <span class="text-[11px] font-bold text-slate-800 tracking-tight">CADÊ</span>
+              </button>
+
+              <!-- Pictograma 1: A -->
+              <button onclick="speakSingleWord(1, 'a')" id="picto-1"
+                class="picto-card bg-white border-2 border-slate-200 rounded-2xl p-2 flex flex-col items-center justify-between min-h-[96px] shadow-sm hover:border-calmBlue">
+                <svg class="w-12 h-12" viewBox="0 0 64 64" fill="none">
+                  <text x="24" y="42" text-anchor="middle" font-family="Lexend, sans-serif" font-weight="800" font-size="30" fill="#1E293B">A</text>
+                  <path d="M38 32H54M54 32L48 26M54 32L48 38" stroke="#1E293B" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span class="text-[11px] font-bold text-slate-800 tracking-tight">A</span>
+              </button>
+
+              <!-- Pictograma 2: LARANJA -->
+              <button onclick="speakSingleWord(2, 'laranja')" id="picto-2"
+                class="picto-card bg-white border-2 border-slate-200 rounded-2xl p-2 flex flex-col items-center justify-between min-h-[96px] shadow-sm hover:border-calmBlue">
+                <svg class="w-12 h-12" viewBox="0 0 64 64" fill="none">
+                  <!-- Fruta laranja -->
+                  <circle cx="32" cy="36" r="18" fill="#FB923C" stroke="#1E293B" stroke-width="2.4"/>
+                  <path d="M32 18V12" stroke="#78350F" stroke-width="3" stroke-linecap="round"/>
+                  <path d="M32 15C38 10 45 12 46 17C40 20 35 19 32 15Z" fill="#22C55E" stroke="#1E293B" stroke-width="2"/>
+                  <!-- Brilho suave -->
+                  <path d="M23 30C24 26 27 24 30 24" stroke="#FFEDD5" stroke-width="2.5" stroke-linecap="round"/>
+                </svg>
+                <span class="text-[11px] font-bold text-slate-800 tracking-tight">LARANJA</span>
+              </button>
+
+              <!-- Pictograma 3: ? -->
+              <button onclick="speakSingleWord(3, 'pergunta')" id="picto-3"
+                class="picto-card bg-white border-2 border-slate-200 rounded-2xl p-2 flex flex-col items-center justify-between min-h-[96px] shadow-sm hover:border-calmBlue">
+                <svg class="w-12 h-12" viewBox="0 0 64 64" fill="none">
+                  <text x="32" y="47" text-anchor="middle" font-family="Lexend, sans-serif" font-weight="800" font-size="44" fill="#E11D48">?</text>
+                </svg>
+                <span class="text-[11px] font-bold text-slate-800 tracking-tight">?</span>
+              </button>
+            </div>
+
+            <!-- Área de Texto em Tipografia Acessível (Dislexia / Alto Contraste) -->
+            <div class="bg-white border-2 border-slate-200 rounded-3xl p-6 shadow-sm text-center my-3">
+              <p class="font-dyslexic text-[34px] leading-snug font-bold tracking-wider text-slate-900 select-none" aria-live="polite">
+                <span id="word-0" class="karaoke-word">Cadê</span>
+                <span id="word-1" class="karaoke-word">a</span>
+                <br />
+                <span id="word-2" class="karaoke-word">laranja</span><span id="word-3" class="karaoke-word">?</span>
+              </p>
+              <p id="reading-status" class="text-xs text-slate-400 mt-3 h-4">
+                Pressione Play para ouvir com destaque
+              </p>
+            </div>
+
+            <!-- Controles de Mídia Acessíveis (Play, Pausar, Velocidade) -->
+            <div class="flex items-center justify-center gap-3 mt-4">
+              <!-- Botão Play -->
+              <button onclick="playKaraokeReading()" id="btn-play-reading" aria-label="Iniciar leitura em voz alta"
+                class="w-14 h-14 rounded-full bg-calmGreen hover:bg-emerald-700 text-white shadow-md flex items-center justify-center transition active:scale-95">
+                <svg class="w-7 h-7 ml-0.5" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M8 5v14l11-7z"/>
+                </svg>
+              </button>
+
+              <!-- Botão Pausar/Parar -->
+              <button onclick="stopKaraokeReading()" id="btn-stop-reading" aria-label="Pausar leitura"
+                class="w-14 h-14 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-800 shadow-sm flex items-center justify-center transition active:scale-95">
+                <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z"/>
+                </svg>
+              </button>
+
+              <!-- Seletor de Velocidade (0.75x e 1.0x) -->
+              <div class="flex items-center bg-slate-200/80 p-1 rounded-2xl border border-slate-200" role="group" aria-label="Velocidade da narração">
+                <button onclick="setReadingRate(0.75)" id="rate-075"
+                  class="px-3 py-2.5 rounded-xl text-xs font-bold transition text-slate-600 hover:text-slate-900">
+                  0.75x
+                </button>
+                <button onclick="setReadingRate(1.0)" id="rate-100"
+                  class="px-3 py-2.5 rounded-xl text-xs font-bold transition bg-white text-calmBlue shadow-sm">
+                  1.0x
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Botão Inferior para o Modo Sensorial -->
+          <div class="pt-3">
+            <button onclick="goToScreen(4)"
+              class="w-full min-h-[54px] bg-calmTeal hover:bg-teal-700 text-white font-bold text-base rounded-2xl shadow-md flex items-center justify-center gap-2 transition active:scale-[0.98]">
+              <span>IR PARA O MODO SENSORIAL</span>
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             TELA 4: MODO SENSORIAL (Ponte Concreta com o Kit Físico)
+             =============================================================== -->
+        <div id="screen-4" class="screen-panel flex-1 flex-col justify-between p-4 overflow-y-auto no-scrollbar">
+          <div>
+            <div class="text-center mb-2">
+              <h2 class="text-xl font-extrabold text-slate-800 tracking-wide">MODO SENSORIAL</h2>
+            </div>
+
+            <!-- Cartão de Instrução Concreta com Áudio -->
+            <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3.5 mb-3 relative">
+              <div class="flex items-start gap-2.5">
+                <button onclick="speakSensoryInstruction()" aria-label="Ouvir instrução sensorial"
+                  class="w-11 h-11 rounded-xl bg-amber-500 hover:bg-amber-600 text-white flex items-center justify-center shrink-0 shadow-sm transition active:scale-95">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M11 5L6 9H3v6h3l5 4V5z"/>
+                  </svg>
+                </button>
+                <p class="text-[13px] leading-relaxed font-medium text-slate-800">
+                  "Hoje a história tem uma <strong>laranja</strong>. Pegue a fruta de verdade no seu kit, aperte, cheire e sinta a sua casca!"
+                </p>
+              </div>
+            </div>
+
+            <!-- Área Visual Central: Laranja Real + Massinhas do Kit Físico -->
+            <div class="bg-white border-2 border-slate-100 rounded-3xl p-3 flex items-center justify-center shadow-sm mb-3">
+              <svg class="w-60 h-36" viewBox="0 0 260 150" fill="none" role="img" aria-label="Laranja real e potinhos de massinha de modelar do kit sensorial">
+                <defs>
+                  <radialGradient id="orangeGrad" cx="38%" cy="35%" r="65%">
+                    <stop offset="0%" stop-color="#FDBA74"/>
+                    <stop offset="45%" stop-color="#F97316"/>
+                    <stop offset="100%" stop-color="#C2410C"/>
+                  </radialGradient>
+                </defs>
+                <!-- Sombra suave na mesa -->
+                <ellipse cx="95" cy="132" rx="52" ry="10" fill="#E2E8F0"/>
+                <ellipse cx="195" cy="130" rx="45" ry="9" fill="#E2E8F0"/>
+
+                <!-- Laranja realista com textura de casca -->
+                <circle cx="95" cy="78" r="50" fill="url(#orangeGrad)"/>
+                <!-- Poros sutis da casca -->
+                <g fill="#9A3412" opacity="0.25">
+                  <circle cx="75" cy="60" r="1.5"/><circle cx="88" cy="52" r="1.5"/><circle cx="110" cy="65" r="1.5"/>
+                  <circle cx="122" cy="82" r="1.5"/><circle cx="105" cy="98" r="1.5"/><circle cx="82" cy="102" r="1.5"/>
+                  <circle cx="68" cy="85" r="1.5"/><circle cx="95" cy="76" r="1.5"/><circle cx="114" cy="106" r="1.5"/>
+                </g>
+                <!-- Cálice verde no topo da laranja -->
+                <path d="M95 30L99 24L95 27L91 24L95 30Z" fill="#15803D"/>
+                <path d="M95 29C105 18 118 20 120 28C110 33 101 32 95 29Z" fill="#22C55E" stroke="#166534" stroke-width="1.5"/>
+
+                <!-- Potinhos de massinha de modelar do Kit Físico -->
+                <!-- Pote Amarelo -->
+                <rect x="162" y="74" width="28" height="36" rx="4" fill="#FDE047" stroke="#CA8A04" stroke-width="2"/>
+                <rect x="159" y="68" width="34" height="8" rx="3" fill="#EAB308"/>
+                <!-- Pote Verde -->
+                <rect x="198" y="78" width="28" height="34" rx="4" fill="#4ADE80" stroke="#16A34A" stroke-width="2"/>
+                <rect x="195" y="72" width="34" height="8" rx="3" fill="#22C55E"/>
+                <!-- Bolinhas de massinha colorida na frente -->
+                <ellipse cx="166" cy="122" rx="14" ry="8" fill="#A855F7"/>
+                <ellipse cx="192" cy="124" rx="13" ry="7" fill="#FB923C"/>
+                <ellipse cx="216" cy="121" rx="13" ry="7" fill="#EF4444"/>
+              </svg>
+            </div>
+
+            <!-- 3 Cartões de Ação em Pictogramas (CAA) -->
+            <div class="grid grid-cols-3 gap-2 mb-2">
+              <!-- PEGAR -->
+              <button onclick="speakText('Pegar a laranja com as mãos')"
+                class="bg-white border-2 border-slate-200 hover:border-calmTeal rounded-2xl p-2 flex flex-col items-center justify-between min-h-[86px] shadow-sm transition active:scale-95">
+                <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none">
+                  <rect x="20" y="16" width="24" height="28" rx="4" fill="#FB923C" stroke="#1E293B" stroke-width="2.2"/>
+                  <path d="M12 34C14 28 20 28 22 33V44C20 46 14 44 12 34Z" fill="#FDBA74" stroke="#1E293B" stroke-width="2.2"/>
+                  <path d="M52 34C50 28 44 28 42 33V44C44 46 50 44 52 34Z" fill="#FDBA74" stroke="#1E293B" stroke-width="2.2"/>
+                </svg>
+                <span class="text-[11px] font-bold text-slate-800">PEGAR</span>
+              </button>
+
+              <!-- FRUTA -->
+              <button onclick="speakText('Sentir a casca da fruta')"
+                class="bg-white border-2 border-slate-200 hover:border-calmTeal rounded-2xl p-2 flex flex-col items-center justify-between min-h-[86px] shadow-sm transition active:scale-95">
+                <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none">
+                  <circle cx="32" cy="36" r="16" fill="#FB923C" stroke="#1E293B" stroke-width="2.2"/>
+                  <path d="M32 20C37 13 44 14 45 19C40 22 35 22 32 20Z" fill="#22C55E" stroke="#1E293B" stroke-width="2"/>
+                </svg>
+                <span class="text-[11px] font-bold text-slate-800">FRUTA</span>
+              </button>
+
+              <!-- SENTIR O CHEIRO -->
+              <button onclick="speakText('Sentir o cheiro da laranja')"
+                class="bg-white border-2 border-slate-200 hover:border-calmTeal rounded-2xl p-2 flex flex-col items-center justify-between min-h-[86px] shadow-sm transition active:scale-95">
+                <svg class="w-11 h-11" viewBox="0 0 64 64" fill="none">
+                  <!-- Nariz -->
+                  <path d="M32 14V34C32 38 26 40 24 38C22 36 25 32 28 32" stroke="#1E293B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M32 34C32 38 38 40 40 38C42 36 39 32 36 32" stroke="#1E293B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  <!-- Ondas de aroma -->
+                  <path d="M24 52C24 47 28 47 28 42" stroke="#0284C7" stroke-width="2.4" stroke-linecap="round"/>
+                  <path d="M32 54C32 49 36 49 36 44" stroke="#0284C7" stroke-width="2.4" stroke-linecap="round"/>
+                  <path d="M40 52C40 47 44 47 44 42" stroke="#0284C7" stroke-width="2.4" stroke-linecap="round"/>
+                </svg>
+                <span class="text-[10px] font-bold text-slate-800 text-center leading-tight">SENTIR O CHEIRO</span>
+              </button>
+            </div>
+
+            <!-- Atribuição de Licença Aberta ARASAAC -->
+            <p class="text-[10px] text-slate-400 text-center">
+              Pictogramas inspirados no Portal ARASAAC (CC BY-NC-SA)
+            </p>
+          </div>
+
+          <!-- Botão Inferior de Conclusão -->
+          <div class="pt-2">
+            <button onclick="openCelebration()"
+              class="w-full min-h-[54px] bg-calmBlue hover:bg-blue-700 text-white font-bold text-base rounded-2xl shadow-md flex items-center justify-center gap-2 transition active:scale-[0.98]">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+              </svg>
+              <span>CONCLUIR ATIVIDADE</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             OVERLAY MODAL 1: SIMULADOR DE LEITOR QR CODE OFFLINE (Tela 2)
+             =============================================================== -->
+        <div id="qr-modal" class="hidden absolute inset-0 bg-slate-900/95 z-40 flex-col items-center justify-center p-6 text-white text-center">
+          <p class="text-sm font-semibold text-emerald-300 mb-1">Catálogo Offline (MVP Fase 2)</p>
+          <h3 class="text-lg font-bold mb-5">Aponte para o QR Code do livro</h3>
+
+          <!-- Moldura do Scanner -->
+          <div class="w-48 h-48 border-4 border-emerald-400 rounded-3xl relative overflow-hidden bg-slate-800/70 flex items-center justify-center mb-5">
+            <!-- Linha de escaneamento suave -->
+            <div class="qr-laser absolute top-4 left-3 right-3 h-1 bg-emerald-400 rounded-full shadow-[0_0_10px_#34D399]"></div>
+            <!-- QR Code ilustrativo -->
+            <svg class="w-24 h-24 text-white/30" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M3 3h7v7H3V3zm2 2v3h3V5H5zm9-2h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zm11 0h2v2h-2v-2zm-2-2h2v2h-2v-2zm4 4h3v3h-3v-3zm-4 2h2v1h-2v-1z"/>
+            </svg>
+          </div>
+
+          <p id="qr-status-text" class="text-xs text-slate-300 mb-6">
+            Identificando etiqueta no banco local...
+          </p>
+
+          <button onclick="closeQrScanner()"
+            class="px-6 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-semibold transition">
+            Cancelar
+          </button>
+        </div>
+
+        <!-- ===============================================================
+             OVERLAY MODAL 2: CELEBRAÇÃO SUAVE (Sem sobrecarga sensorial)
+             =============================================================== -->
+        <div id="celebration-modal" class="hidden absolute inset-0 bg-cream/98 z-40 flex-col items-center justify-center p-6 text-center">
+          <div class="w-24 h-24 rounded-full bg-emerald-100 border-4 border-emerald-300 flex items-center justify-center mb-4 shadow-sm">
+            <svg class="w-12 h-12 text-calmGreen" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+            </svg>
+          </div>
+
+          <h3 class="text-2xl font-extrabold text-slate-800 mb-2">Parabéns!</h3>
+          <p class="text-sm text-slate-600 leading-relaxed max-w-[260px] mb-6">
+            Você completou a rotina, leu a história <strong>"Cadê?"</strong> e explorou a laranja no Modo Sensorial!
+          </p>
+
+          <div class="w-full space-y-2.5 max-w-[260px]">
+            <button onclick="restartJourney()"
+              class="w-full min-h-[52px] bg-calmGreen hover:bg-emerald-700 text-white font-bold text-base rounded-2xl shadow-md transition active:scale-[0.98]">
+              Reiniciar Jornada
+            </button>
+            <button onclick="closeCelebration()"
+              class="w-full min-h-[46px] bg-white border-2 border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-sm rounded-2xl transition">
+              Voltar ao Modo Sensorial
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         PAINEL LATERAL EXPLICATIVO (Apoio para Defesa Acadêmica / Artigo)
+         ===================================================================== -->
+    <aside class="w-full max-w-[390px] lg:max-w-sm bg-white border border-slate-200 rounded-3xl p-5 shadow-sm">
+      <div class="flex items-center gap-2 mb-3">
+        <span class="w-2.5 h-2.5 rounded-full bg-calmTeal"></span>
+        <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wider">Ficha da Tela Atual</h2>
+      </div>
+
+      <div id="info-panel-content" class="space-y-3 text-sm text-slate-600">
+        <!-- Preenchido dinamicamente pelo JavaScript -->
+      </div>
+
+      <hr class="my-4 border-slate-100" />
+
+      <div class="space-y-2 text-xs text-slate-500">
+        <p class="font-semibold text-slate-700">Diretrizes Aplicadas (WCAG 2.2 &amp; DUA):</p>
+        <ul class="list-disc pl-4 space-y-1">
+          <li>Tipografia <strong>Lexend</strong> com espaçamento ampliado para dislexia.</li>
+          <li>Paleta de baixo ruído visual para conforto sensorial (TEA).</li>
+          <li>Alvos de toque generosos (&ge; 48px) para acessibilidade motora.</li>
+          <li>Arquitetura <strong>100% offline</strong> com síntese de fala nativa e pictogramas ARASAAC.</li>
+        </ul>
+      </div>
+    </aside>
+  </main>
+
+  <!-- =====================================================================
+       LÓGICA INTERATIVA DO PROTÓTIPO (JavaScript Puro + Web Speech API)
+       ===================================================================== -->
+  <script>
+    // Estado global da aplicação
+    const appState = {
+      currentScreen: 1,
+      soundEnabled: true,
+      readingRate: 1.0,
+      isReading: false,
+      routineCompleted: { 1: false, 2: false, 3: false, 4: false },
+      karaokeTimers: [],
+      qrTimer: null
+    };
+
+    // Palavras da frase da Tela 3 para sincronização do efeito karaokê
+    const sentenceWords = [
+      { id: 0, text: 'Cadê', durationMs: 650 },
+      { id: 1, text: 'a', durationMs: 350 },
+      { id: 2, text: 'laranja', durationMs: 850 },
+      { id: 3, text: '?', durationMs: 350 }
+    ];
+
+    // Metadados pedagógicos exibidos no painel lateral para apresentação
+    const screenSpecs = {
+      1: {
+        title: 'Tela 1: Rotina Visual de Preparação',
+        goal: 'Promover previsibilidade comportamental e reduzir a ansiedade antecipatória antes da demanda de leitura.',
+        details: 'Apresenta 4 cartões táteis sequenciais com pictogramas estilo ARASAAC e confirmação positiva suave (check verde).'
+      },
+      2: {
+        title: 'Tela 2: Capa e Seleção da Obra',
+        goal: 'Garantir identificação visual limpa do livro e ancoragem direta com o exemplar físico ("Cadê?").',
+        details: 'Ambiente de baixo estímulo visual com leitura em voz alta do título e simulador de leitura de etiqueta QR Code (arquitetura MVP Offline).'
+      },
+      3: {
+        title: 'Tela 3: Leitura Bimodal com Pictogramas',
+        goal: 'Oferecer acesso simultâneo ao código alfabético, fonológico (voz) e semântico-pictográfico (CAA).',
+        details: 'Combina tipografia acessível, linha superior de símbolos clicáveis, controle de cadência (0.75x / 1.0x) e grifo amarelo sincronizado (efeito karaokê).'
+      },
+      4: {
+        title: 'Tela 4: Modo Sensorial (Ponte Concreta)',
+        goal: 'Transpor o conceito abstrato lido na história para a vivência tátil e olfativa com o kit físico.',
+        details: 'Exibe instrução narrada, representação da fruta real com massinhas do kit, 3 cartões de ação em CAA e créditos abertos do Portal ARASAAC.'
+      }
+    };
+
+    /**
+     * Função utilitária de síntese de voz (Web Speech API) com tratamento de erro
+     */
+    function speakText(text, rate = appState.readingRate, onEndCallback = null) {
+      if (!appState.soundEnabled) {
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+      try {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.lang = 'pt-BR';
+          utterance.rate = rate;
+          utterance.pitch = 1.0;
+
+          if (onEndCallback) {
+            utterance.onend = onEndCallback;
+            utterance.onerror = onEndCallback;
+          }
+          window.speechSynthesis.speak(utterance);
+        } else if (onEndCallback) {
+          onEndCallback();
+        }
+      } catch (err) {
+        console.warn('Síntese de fala indisponível neste navegador:', err);
+        if (onEndCallback) onEndCallback();
+      }
+    }
+
+    /**
+     * Alterna ativação/desativação global da voz
+     */
+    function toggleSound() {
+      appState.soundEnabled = !appState.soundEnabled;
+      const onIcon = document.getElementById('sound-on-icon');
+      const offIcon = document.getElementById('sound-off-icon');
+      const btn = document.getElementById('sound-toggle-btn');
+
+      if (appState.soundEnabled) {
+        onIcon.classList.remove('hidden');
+        offIcon.classList.add('hidden');
+        btn.title = 'Voz ativada';
+      } else {
+        onIcon.classList.add('hidden');
+        offIcon.classList.remove('hidden');
+        btn.title = 'Voz desativada';
+        stopKaraokeReading();
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+    }
+
+    /**
+     * Navega para uma das 4 telas do protótipo
+     */
+    function goToScreen(screenNumber) {
+      stopKaraokeReading();
+      closeQrScanner();
+      closeCelebration();
+
+      appState.currentScreen = screenNumber;
+
+      // Atualiza visibilidade das telas
+      for (let i = 1; i <= 4; i++) {
+        const panel = document.getElementById(`screen-${i}`);
+        const dot = document.getElementById(`dot-${i}`);
+        const navBtn = document.getElementById(`nav-btn-${i}`);
+
+        if (i === screenNumber) {
+          panel.classList.add('active');
+          dot.classList.remove('w-2.5', 'bg-white/40');
+          dot.classList.add('w-7', 'bg-white');
+          navBtn.classList.remove('bg-slate-100', 'text-slate-600');
+          navBtn.classList.add('bg-calmTeal', 'text-white', 'shadow-sm');
+        } else {
+          panel.classList.remove('active');
+          dot.classList.remove('w-7', 'bg-white');
+          dot.classList.add('w-2.5', 'bg-white/40');
+          navBtn.classList.remove('bg-calmTeal', 'text-white', 'shadow-sm');
+          navBtn.classList.add('bg-slate-100', 'text-slate-600');
+        }
+      }
+
+      // Controla botão Voltar no cabeçalho do app
+      const backBtn = document.getElementById('app-back-btn');
+      if (screenNumber === 1) {
+        backBtn.classList.add('invisible');
+      } else {
+        backBtn.classList.remove('invisible');
+      }
+
+      updateInfoPanel(screenNumber);
+    }
+
+    function goBack() {
+      if (appState.currentScreen > 1) {
+        goToScreen(appState.currentScreen - 1);
+      }
+    }
+
+    /**
+     * Atualiza o painel lateral com a explicação psicopedagógica da tela ativa
+     */
+    function updateInfoPanel(screenNumber) {
+      const spec = screenSpecs[screenNumber];
+      const container = document.getElementById('info-panel-content');
+      container.innerHTML = `
+        <h3 class="text-base font-bold text-calmBlue">${spec.title}</h3>
+        <div>
+          <span class="text-xs font-bold text-slate-400 uppercase">Função Psicopedagógica</span>
+          <p class="mt-0.5 leading-relaxed">${spec.goal}</p>
+        </div>
+        <div>
+          <span class="text-xs font-bold text-slate-400 uppercase">Recursos Modelados</span>
+          <p class="mt-0.5 leading-relaxed">${spec.details}</p>
+        </div>
+      `;
+    }
+
+    /* =====================================================================
+       LÓGICA DA TELA 1: ROTINA VISUAL
+       ===================================================================== */
+    function toggleRoutineStep(step, voiceMessage) {
+      appState.routineCompleted[step] = !appState.routineCompleted[step];
+      const isDone = appState.routineCompleted[step];
+
+      const card = document.getElementById(`routine-card-${step}`);
+      const checkBox = document.getElementById(`check-box-${step}`);
+      const checkSvg = checkBox.querySelector('svg');
+
+      if (isDone) {
+        card.classList.remove('bg-white', 'border-slate-200');
+        card.classList.add('bg-sage', 'border-calmGreen');
+        checkBox.classList.remove('bg-slate-50', 'border-slate-300');
+        checkBox.classList.add('bg-calmGreen', 'border-calmGreen');
+        checkSvg.classList.remove('hidden');
+        speakText(voiceMessage, 1.0);
+      } else {
+        card.classList.remove('bg-sage', 'border-calmGreen');
+        card.classList.add('bg-white', 'border-slate-200');
+        checkBox.classList.remove('bg-calmGreen', 'border-calmGreen');
+        checkBox.classList.add('bg-slate-50', 'border-slate-300');
+        checkSvg.classList.add('hidden');
+      }
+
+      updateRoutineCounter();
+    }
+
+    function updateRoutineCounter() {
+      const count = Object.values(appState.routineCompleted).filter(Boolean).length;
+      document.getElementById('routine-counter').textContent = `${count} de 4 passos concluídos`;
+    }
+
+    function resetRoutine() {
+      for (let i = 1; i <= 4; i++) {
+        appState.routineCompleted[i] = false;
+        const card = document.getElementById(`routine-card-${i}`);
+        const checkBox = document.getElementById(`check-box-${i}`);
+        const checkSvg = checkBox.querySelector('svg');
+        card.classList.remove('bg-sage', 'border-calmGreen');
+        card.classList.add('bg-white', 'border-slate-200');
+        checkBox.classList.remove('bg-calmGreen', 'border-calmGreen');
+        checkBox.classList.add('bg-slate-50', 'border-slate-300');
+        checkSvg.classList.add('hidden');
+      }
+      updateRoutineCounter();
+    }
+
+    /* =====================================================================
+       LÓGICA DA TELA 2: SIMULADOR DE QR CODE OFFLINE
+       ===================================================================== */
+    function openQrScanner() {
+      const modal = document.getElementById('qr-modal');
+      const statusText = document.getElementById('qr-status-text');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      statusText.textContent = 'Identificando etiqueta no banco local...';
+
+      appState.qrTimer = setTimeout(() => {
+        statusText.textContent = 'Livro "Cadê?" (Página 1) encontrado offline!';
+        speakText('Livro Cadê encontrado. Abrindo leitura.');
+        appState.qrTimer = setTimeout(() => {
+          closeQrScanner();
+          goToScreen(3);
+        }, 1000);
+      }, 1300);
+    }
+
+    function closeQrScanner() {
+      if (appState.qrTimer) {
+        clearTimeout(appState.qrTimer);
+        appState.qrTimer = null;
+      }
+      const modal = document.getElementById('qr-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    /* =====================================================================
+       LÓGICA DA TELA 3: LEITURA BIMODAL + KARAOKÊ SINCRONIZADO
+       ===================================================================== */
+    function setReadingRate(rate) {
+      appState.readingRate = rate;
+      const btn075 = document.getElementById('rate-075');
+      const btn100 = document.getElementById('rate-100');
+
+      if (rate === 0.75) {
+        btn075.classList.add('bg-white', 'text-calmBlue', 'shadow-sm');
+        btn075.classList.remove('text-slate-600');
+        btn100.classList.remove('bg-white', 'text-calmBlue', 'shadow-sm');
+        btn100.classList.add('text-slate-600');
+      } else {
+        btn100.classList.add('bg-white', 'text-calmBlue', 'shadow-sm');
+        btn100.classList.remove('text-slate-600');
+        btn075.classList.remove('bg-white', 'text-calmBlue', 'shadow-sm');
+        btn075.classList.add('text-slate-600');
+      }
+    }
+
+    function clearHighlights() {
+      sentenceWords.forEach(w => {
+        const wordEl = document.getElementById(`word-${w.id}`);
+        const pictoEl = document.getElementById(`picto-${w.id}`);
+        if (wordEl) wordEl.classList.remove('is-speaking');
+        if (pictoEl) pictoEl.classList.remove('is-speaking');
+      });
+    }
+
+    function highlightPair(index) {
+      clearHighlights();
+      const wordEl = document.getElementById(`word-${index}`);
+      const pictoEl = document.getElementById(`picto-${index}`);
+      if (wordEl) wordEl.classList.add('is-speaking');
+      if (pictoEl) pictoEl.classList.add('is-speaking');
+    }
+
+    function speakSingleWord(index, spokenWord) {
+      stopKaraokeReading();
+      highlightPair(index);
+      document.getElementById('reading-status').textContent = `Ouvindo: "${sentenceWords[index].text}"`;
+      speakText(spokenWord, appState.readingRate, () => {
+        setTimeout(() => {
+          if (!appState.isReading) {
+            clearHighlights();
+            document.getElementById('reading-status').textContent = 'Pressione Play para ouvir com destaque';
+          }
+        }, 350);
+      });
+    }
+
+    function playKaraokeReading() {
+      stopKaraokeReading();
+      appState.isReading = true;
+
+      const statusEl = document.getElementById('reading-status');
+      statusEl.textContent = `Lendo em voz alta (${appState.readingRate}x)...`;
+
+      // Fator de ajuste temporal conforme a velocidade selecionada
+      const speedMultiplier = appState.readingRate === 0.75 ? 1.35 : 1.0;
+
+      // Dispara a narração completa da frase
+      speakText('Cadê a laranja?', appState.readingRate);
+
+      // Agenda o destaque sincronizado palavra por palavra + pictograma
+      let elapsed = 0;
+      sentenceWords.forEach((word, idx) => {
+        const timerId = setTimeout(() => {
+          if (!appState.isReading) return;
+          highlightPair(word.id);
+        }, elapsed);
+        appState.karaokeTimers.push(timerId);
+        elapsed += Math.round(word.durationMs * speedMultiplier);
+      });
+
+      // Limpa o destaque suavemente ao finalizar a frase
+      const endTimer = setTimeout(() => {
+        appState.isReading = false;
+        clearHighlights();
+        statusEl.textContent = 'Leitura concluída! Toque novamente para repetir.';
+      }, elapsed + 300);
+      appState.karaokeTimers.push(endTimer);
+    }
+
+    function stopKaraokeReading() {
+      appState.isReading = false;
+      appState.karaokeTimers.forEach(t => clearTimeout(t));
+      appState.karaokeTimers = [];
+      clearHighlights();
+      try {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+      } catch (e) {}
+      const statusEl = document.getElementById('reading-status');
+      if (statusEl) {
+        statusEl.textContent = 'Pressione Play para ouvir com destaque';
+      }
+    }
+
+    /* =====================================================================
+       LÓGICA DA TELA 4: MODO SENSORIAL E CELEBRAÇÃO SUAVE
+       ===================================================================== */
+    function speakSensoryInstruction() {
+      speakText(
+        'Hoje a história tem uma laranja. Pegue a fruta de verdade no seu kit, aperte, cheire e sinta a sua casca!',
+        appState.readingRate
+      );
+    }
+
+    function openCelebration() {
+      const modal = document.getElementById('celebration-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      speakText('Parabéns! Você concluiu a leitura e a atividade sensorial com sucesso!', 1.0);
+    }
+
+    function closeCelebration() {
+      const modal = document.getElementById('celebration-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function restartJourney() {
+      closeCelebration();
+      resetRoutine();
+      goToScreen(1);
+    }
+
+    // Inicialização ao carregar a página
+    window.addEventListener('DOMContentLoaded', () => {
+      updateInfoPanel(1);
+    });
+  </script>
+</body>
+</html>
